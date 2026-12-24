@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Kristen Show</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#090710;--panel:#171222;--purple:#8b5cf6;--gold:#f4c96b;--muted:#b9b0c8;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#291545 0,#100b19 48%,#08070d 100%);color:var(--white);font-family:Arial,sans-serif;min-height:100vh}
+header{text-align:center;padding:24px 14px 10px}h1{margin:0;color:var(--gold);font-size:clamp(2rem,7vw,4.5rem);letter-spacing:.12em;text-shadow:0 0 24px #9b65ff66}header p{color:var(--muted);letter-spacing:.25em;text-transform:uppercase;font-size:.8rem}
+main{width:min(960px,94vw);margin:22px auto 60px}.panel{background:#171222eF;border:1px solid #7854a5;border-radius:18px;padding:24px;box-shadow:0 16px 60px #0008;margin:16px 0}
+h2{color:var(--gold);margin-top:0}button,.btn{border:0;border-radius:10px;padding:13px 18px;background:linear-gradient(135deg,#a879ff,#7040bf);color:white;font-weight:bold;cursor:pointer;margin:5px}button.secondary{background:#342744;border:1px solid #6e5784}button.gold{background:linear-gradient(135deg,#f8dc8c,#b77d24);color:#211506}button:disabled{opacity:.4;cursor:not-allowed}input,textarea{width:100%;padding:13px;border-radius:9px;border:1px solid #665477;background:#0d0a13;color:white;margin:7px 0 14px;font-size:1rem}textarea{min-height:90px}label{color:var(--muted);font-size:.9rem}.hidden{display:none!important}.muted{color:var(--muted)}.big{font-size:clamp(1.5rem,4vw,2.8rem);line-height:1.25}.code{font-size:2rem;color:var(--gold);letter-spacing:.25em;font-weight:bold}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.pill{display:inline-block;border:1px solid #8265a4;border-radius:30px;padding:6px 12px;color:var(--gold);font-size:.8rem}.answer{background:#241b31;border:1px solid #58436e;padding:16px;border-radius:12px;margin:10px 0;font-size:1.1rem}.answer button{float:right}.score{display:flex;justify-content:space-between;padding:9px;border-bottom:1px solid #44344f}.center{text-align:center}.timer{font-size:2rem;color:var(--gold);font-weight:bold}.notice{padding:12px;background:#2c1e3d;border-radius:10px;color:#e6dafa}.small{font-size:.85rem}
+</style>
+</head>
+<body>
+<header><h1>THE KRISTEN SHOW</h1><p>One birthday. Twelve friends. Absolutely no chill.</p></header>
+<main>
+<section id="setup" class="panel">
+<h2>Welcome to the show ✨</h2>
+<p class="muted">Create a room on the TV, or join the party from your phone.</p>
+<div class="row"><button class="gold" id="hostBtn">Host on this screen</button><button class="secondary" id="joinBtn">Join with a room code</button></div>
+<div id="joinBox" class="hidden"><label>Your name</label><input id="joinName" placeholder="Enter your name"><label>Room code</label><input id="joinCode" maxlength="5" placeholder="5-character code"><button id="joinGo">Join game</button></div>
+<div id="config" class="hidden">
+<div class="notice small">Before hosting, connect your free Supabase project in the settings section below. Your room code will appear here once connected.</div>
+<label>Supabase project URL</label><input id="supUrl" placeholder="https://your-project.supabase.co">
+<label>Supabase anon / publishable key</label><input id="supKey" placeholder="Paste the public anon key (never service-role)">
+<button id="saveConnect">Connect and create room</button>
+</div>
+<p class="small muted">No app download required. Players open this same website on their phones.</p>
+</section>
+
+<section id="host" class="hidden">
+<div class="panel center"><span class="pill">HOST SCREEN</span><h2>Players, join the show!</h2><div class="code" id="roomDisplay"></div><p class="muted">Enter this code on your phones. Keep this screen open.</p><div id="playerList" class="muted">Waiting for players…</div></div>
+<div class="panel center"><div class="pill" id="roundLabel">ROUND 1</div><p class="muted" id="phaseLabel">Ready when you are</p><div class="big" id="questionText">The first question is waiting…</div><div class="timer" id="clock"></div><div id="hostAnswers"></div>
+<div class="row"><button class="gold" id="startBtn">Start question</button><button class="secondary" id="revealBtn" disabled>Reveal answers</button><button class="secondary" id="voteBtn" disabled>Open voting</button><button class="secondary" id="endVoteBtn" disabled>End voting</button><button id="nextBtn" disabled>Next question →</button></div>
+</div>
+<div class="panel"><h2>Scoreboard</h2><div id="scores"></div><button class="secondary" id="endBtn">End game</button></div>
+</section>
+
+<section id="player" class="hidden">
+<div class="panel center"><span class="pill">PLAYER</span><h2 id="playerWelcome"></h2><div class="muted">Room <b id="playerRoom"></b></div></div>
+<div class="panel"><div class="pill" id="pRound"></div><h2 id="pPhase">Waiting for the host…</h2><div class="big" id="pQuestion">The host will start shortly.</div><div id="answerArea" class="hidden"><textarea id="myAnswer" maxlength="180" placeholder="Give us your best answer…"></textarea><button class="gold" id="sendAnswer">Submit answer</button></div><div id="voteArea" class="hidden"></div><div id="playerStatus" class="muted"></div></div>
+</section>
+<section id="finished" class="panel hidden center"><h2>That's a wrap! 🏆</h2><div class="big" id="winner"></div><div id="finalScores"></div></section>
+</main>
+<script>
+const QUESTIONS = [
+["Kristen Unfiltered","If Kristen came home and found Nic wearing women's clothing, what would her initial reaction be?"],
+["Kristen Unfiltered","What is the worst possible thing Kristen could say during a job interview?"],
+["Kristen Unfiltered","If Kristen had a warning label, what would it say?"],
+["Kristen Unfiltered","What would Kristen's autobiography be called?"],
+["Kristen Unfiltered","If Kristen went viral tomorrow, what would she have done?"],
+["Kristen Unfiltered","If Jenna and Kristen switched bodies for a week, what would be the first thing Jenna would do?"],
+["After Dark","If Kristen's bedroom walls could talk, what would they reveal?"],
+["After Dark","What's the most embarrassing thing Kristen could accidentally moan?"],
+["After Dark","If Kristen had to describe her sex life using a movie title, what would it be?"],
+["After Dark","What's the worst possible person Kristen could accidentally send a nude to?"],
+["After Dark","If Kristen had an OnlyFans, what would her most popular content be?"],
+["After Dark","What's one sentence Kristen should never say on a first date?"],
+["Caught in 4K","If Kristen's phone was projected onto a giant screen, what notification would cause the most panic?"],
+["Caught in 4K","What would Kristen's most embarrassing drunk text say?"],
+["Caught in 4K","If Kristen got arrested tonight, what would the mugshot caption be?"],
+["Caught in 4K","What is something Kristen would deny doing even with video evidence?"],
+["Caught in 4K","If Kristen had to leave the country tomorrow because of a scandal, what happened?"],
+["Caught in 4K","What's the most Kristen thing Kristen could do at a funeral?"],
+["The Group Chat","If Kristen's friends secretly had a group chat about her, what would it be called?"],
+["The Group Chat","What would be the worst nickname the group could give Kristen?"],
+["The Group Chat","If Kristen had to swap lives with someone in this room, who would cause the most chaos?"],
+["The Group Chat","What is the one secret Kristen hopes nobody in this room knows?"],
+["The Group Chat","If everyone here had to describe Kristen in one brutally honest sentence, what would they say?"],
+["The Group Chat","What would Kristen's friends nominate her for at the annual friendship awards?"],
+["Main Character Energy","If Kristen became Prime Minister, what would be her first ridiculous law?"],
+["Main Character Energy","If Kristen could only use one sentence for the rest of her life, what would it be?"],
+["Main Character Energy","What would Kristen's personal reality TV show be called?"],
+["Main Character Energy","If Kristen was a stripper, what would her stage name be?"],
+["Main Character Energy","If Kristen had to survive on a deserted island with three people in this room, who would she choose and why?"],
+["Main Character Energy","If Kristen had a secret talent nobody knew about, what would be the most ridiculous possibility?"],
+["The Final Roast","What is the most Kristen thing to do after saying, 'I'm never drinking again'?"],
+["The Final Roast","If Kristen's exes held an intervention, what would they say?"],
+["The Final Roast","What's the worst possible thing that could be written on Kristen's dating profile?"],
+["The Final Roast","If Kristen had to explain her entire love life to her grandparents, what would she say?"],
+["The Final Roast","What would be the headline of Kristen's most scandalous news story?"],
+["The Final Roast","If Kristen's life ended up as a documentary, what would the final scene reveal?"]
+];
+const $=id=>document.getElementById(id);
+let sb, channel, room="", role="", name="", state={players:[],answers:{},votes:{},q:0,phase:"lobby",scores:{},started:false}, timer=null, seconds=0;
+function show(id){["setup","host","player","finished"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
+function randCode(){return Math.random().toString(36).slice(2,7).toUpperCase()}
+function send(type,payload={}){if(channel)channel.send({type:"broadcast",event:"game",payload:{type,...payload}})}
+function publish(){send("state",{state})}
+function apply(s){state=s;render()}
+function render(){
+ if(role==="host"){
+  $("playerList").textContent=state.players.length?state.players.map(p=>p.name).join(" • "):"Waiting for players…";
+  $("roundLabel").textContent="ROUND "+(Math.floor(state.q/6)+1)+" OF 6";
+  $("phaseLabel").textContent=({lobby:"Ready when you are",answer:"Players are answering",revealed:"Answers revealed",vote:"Voting is open",done:"Question complete",finished:"Game finished"})[state.phase]||state.phase;
+  $("questionText").textContent=QUESTIONS[state.q]?.[1]||"The show is over!";
+  $("hostAnswers").innerHTML=Object.values(state.answers).map(a=>`<div class="answer">${escapeHtml(a.text)}</div>`).join("");
+  $("startBtn").disabled=state.phase!=="lobby"&&state.phase!=="done";
+  $("revealBtn").disabled=state.phase!=="answer";
+  $("voteBtn").disabled=state.phase!=="revealed";
+  $("endVoteBtn").disabled=state.phase!=="vote";
+  $("nextBtn").disabled=state.phase!=="done";
+  $("scores").innerHTML=Object.entries(state.scores).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="score"><span>${escapeHtml(n)}</span><b>${v}</b></div>`).join("");
+ } else if(role==="player"){
+  $("pRound").textContent="ROUND "+(Math.floor(state.q/6)+1)+" OF 6";
+  $("pQuestion").textContent=QUESTIONS[state.q]?.[1]||"The show is over!";
+  $("pPhase").textContent=({lobby:"Waiting for the host…",answer:"Your answer, please!",revealed:"Answers are on the big screen",vote:"Vote for your favourite",done:"Waiting for the next question"})[state.phase]||"";
+  $("answerArea").classList.toggle("hidden",state.phase!=="answer"||!!state.answers[name]);
+  $("voteArea").classList.toggle("hidden",state.phase!=="vote");
+  if(state.phase==="vote") renderVotes();
+  $("playerStatus").textContent=state.answers[name]?"Answer submitted ✓":"";
+ }
+}
+function renderVotes(){
+ const area=$("voteArea");area.innerHTML="";
+ Object.entries(state.answers).forEach(([author,a],i)=>{
+  if(author===name)return;
+  const b=document.createElement("button");b.className="secondary";b.textContent=a.text;b.onclick=()=>{send("vote",{voter:name,answerId:author});$("playerStatus").textContent="Vote submitted ✓";[...area.querySelectorAll("button")].forEach(x=>x.disabled=true)};area.appendChild(b);
+ });
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function connect(url,key){sb=window.supabase.createClient(url,key);return sb}
+async function enterRoom(code){
+ room=code;channel=sb.channel("kristen-"+room,{config:{broadcast:{self:false}}});
+ channel.on("broadcast",{event:"game"},({payload})=>{
+  if(payload.type==="state"&&role==="player")apply(payload.state);
+  if(role==="host"&&payload.type==="join"){if(!state.players.some(p=>p.name===payload.name)){state.players.push({name:payload.name});state.scores[payload.name]=0;publish();render()}}
+  if(role==="host"&&payload.type==="answer"){state.answers[payload.name]={text:payload.text};publish();render()}
+  if(role==="host"&&payload.type==="vote"){state.votes[payload.voter]=payload.answerId;publish()}
+  if(role==="player"&&payload.type==="finish")show("finished");
+ });
+ await channel.subscribe();
+}
+$("hostBtn").onclick=()=>{$("config").classList.remove("hidden");$("joinBox").classList.add("hidden")};
+$("joinBtn").onclick=()=>{$("joinBox").classList.remove("hidden");$("config").classList.add("hidden")};
+$("saveConnect").onclick=async()=>{
+ const url=$("supUrl").value.trim(),key=$("supKey").value.trim();if(!url||!key)return alert("Add your Supabase URL and public anon key.");
+ await connect(url,key);role="host";room=randCode();await enterRoom(room);$("roomDisplay").textContent=room;show("host");render();
+};
+$("joinGo").onclick=async()=>{
+ name=$("joinName").value.trim();room=$("joinCode").value.trim().toUpperCase();if(!name||room.length!==5)return alert("Enter your name and the 5-character room code.");
+ const url=prompt("Paste the Supabase project URL from the host:");const key=prompt("Paste the Supabase public anon key from the host:");if(!url||!key)return;
+ await connect(url,key);role="player";await enterRoom(room);$("playerWelcome").textContent="Welcome, "+name+"!";$("playerRoom").textContent=room;show("player");send("join",{name});render();
+};
+$("startBtn").onclick=()=>{state.phase="answer";state.answers={};state.votes={};state.started=true;publish();render();startClock(30)};
+$("revealBtn").onclick=()=>{clearInterval(timer);state.phase="revealed";publish();render()};
+$("voteBtn").onclick=()=>{state.phase="vote";publish();render();startClock(20)};
+$("endVoteBtn").onclick=()=>{clearInterval(timer);Object.entries(state.votes).forEach(([voter,answerId])=>{if(answerId!==voter)state.scores[answerId]=(state.scores[answerId]||0)+(state.q>=30?2:1)});state.phase="done";publish();render()};
+$("nextBtn").onclick=()=>{if(state.q>=35){state.phase="finished";publish();show("finished");const sorted=Object.entries(state.scores).sort((a,b)=>b[1]-a[1]);$("winner").textContent=sorted[0]?.[0]||"Everyone";$("finalScores").innerHTML=sorted.map(([n,v])=>`<div class="score"><span>${escapeHtml(n)}</span><b>${v}</b></div>`).join("");send("finish");return}state.q++;state.phase="lobby";state.answers={};state.votes={};publish();render();$("clock").textContent=""};
+$("sendAnswer").onclick=()=>{const text=$("myAnswer").value.trim();if(!text)return;send("answer",{name,text});$("myAnswer").disabled=true;$("sendAnswer").disabled=true;$("playerStatus").textContent="Answer submitted ✓"};
+$("endBtn").onclick=()=>{if(confirm("End the game now?")){$("winner").textContent="Thanks for playing!";show("finished");send("finish")}};
+function startClock(n){clearInterval(timer);seconds=n;$("clock").textContent=seconds;timer=setInterval(()=>{seconds--;$("clock").textContent=seconds;if(seconds<=0){clearInterval(timer);if(role==="host"){if(state.phase==="answer")$("revealBtn").disabled=false;if(state.phase==="vote")$("endVoteBtn").disabled=false}}},1000)}
+</script>
+</body></html>
